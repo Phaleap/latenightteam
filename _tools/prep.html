@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Portrait prep</title>
+<style>
+  body { margin: 0; padding: 16px; background: #000; color: #9ab; font: 13px system-ui; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  figure { margin: 0; }
+  canvas { display: block; width: 200px; height: 250px; image-rendering: pixelated; background: #111; }
+  figcaption { padding: 4px 0 12px; }
+</style>
+</head>
+<body>
+<!--
+  Offline asset tool (not part of the site). For each photo in _source/team/:
+  1. segment the person with MediaPipe's multiclass selfie model (hair / skin / face / clothes),
+  2. crop head-and-shoulders around the largest face region,
+  3. keep only the person connected to that face, fade the edges,
+  4. build a fake depth map (blurred silhouette + a face ellipsoid),
+  5. pack it into one PNG: R = luminance, G = depth, B = alpha mask, A = 255
+     (alpha stays opaque so the browser's PNG encoder can't premultiply the data away),
+  6. POST it to save_server.py, which writes assets/team/<name>.png.
+-->
+<p id="status">Loading…</p>
+<div class="row" id="out"></div>
+<script type="module">
+import { FilesetResolver, ImageSegmenter } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+const PHOTOS = [
+  { name: 'minh', src: '../_source/team/minh.png' },
+  { name: 'hov', src: '../_source/team/hov.jpg' },
+  { name: 'ram', src: '../_source/team/ram.webp' },
+  { name: 'kruy', src: '../_source/team/kruy.jpg' },
+];
+const W = 200, H = 250;          // output grid (one particle candidate per cell)
+const status = document.querySelector('#status');
+const log = (m) => { status.textContent = m; console.log(m); };
+
+const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+const segmenter = await ImageSegmenter.createFromOptions(fileset, {
+  baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite' },
+  runningMode: 'IMAGE',
+  outputConfidenceMasks: true,
+  outputCategoryMask: false,
+});
+
+const loadImage = (src) => new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = src; });
+
+function largestComponent(mask, w, h, seed) {
+  // 4-connected flood fill; returns {pixels:Uint8Array, count, bbox}. If seed given, only that component.
+  const seen = new Uint8Array(w * h);
+  let best = null;
+  const fill = (start) => {
+    const comp = new Uint8Array(w * h); const stack = [start]; comp[start] = 1; seen[start] = 1;
+    let count = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    while (stack.length) {
+      const p = stack.pop(); count++;
+      const x = p % w, y = (p / w) | 0;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const q of [p - 1, p + 1, p - w, p + w]) {
+        if (q < 0 || q >= w * h || seen[q] || !mask[q]) continue;
+        if ((q === p - 1 && x === 0) || (q === p + 1 && x === w - 1)) continue;
+        seen[q] = 1; comp[q] = 1; stack.push(q);
+      }
+    }
+    return { pixels: comp, count, bbox: { x0, y0, x1, y1 } };
+  };
+  if (seed !== undefined) return mask[seed] ? fill(seed) : null;
+  for (let p = 0; p < w * h; p++) if (mask[p] && !seen[p]) { const c = fill(p); if (!best || c.count > best.count) best = c; }
+  return best;
+}
+
+function floatMaskToCanvas(arr, w, h) {
+  const c = new OffscreenCanvas(w, h); const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { const v = Math.round(arr[i] * 255); img.data.set([v, v, v, 255], i * 4); }
+  ctx.putImageData(img, 0, 0); return c;
+}
+
+for (const photo of PHOTOS) {
+  log(`Processing ${photo.name}…`);
+  const img = await loadImage(photo.src);
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const result = segmenter.segment(img);
+  const masks = result.confidenceMasks.map((m) => m.getAsFloat32Array());
+  const mw = result.confidenceMasks[0].width, mh = result.confidenceMasks[0].height;
+  const person = masks[0].map((v) => 1 - v);                    // 1 - background confidence
+  const faceBin = masks[3].map((v) => (v > 0.5 ? 1 : 0));         // face-skin class
+  const face = largestComponent(faceBin, mw, mh);
+  result.close();
+  const sx = iw / mw, sy = ih / mh;
+  const fb = { x0: face.bbox.x0 * sx, x1: face.bbox.x1 * sx, y0: face.bbox.y0 * sy, y1: face.bbox.y1 * sy };
+  const faceW = fb.x1 - fb.x0, faceH = fb.y1 - fb.y0;
+  const fcx = (fb.x0 + fb.x1) / 2, fcy = (fb.y0 + fb.y1) / 2;
+
+  // Head-and-shoulders crop around the face, same aspect as the output grid.
+  const cropH = faceH * 3.3, cropW = cropH * (W / H);
+  const cropX = fcx - cropW / 2, cropY = fb.y0 - faceH * 0.75;
+  const toOut = (c) => { const ctx = new OffscreenCanvas(W, H).getContext('2d'); ctx.drawImage(c, cropX * (c.width / iw), cropY * (c.height / ih), cropW * (c.width / iw), cropH * (c.height / ih), 0, 0, W, H); return ctx.getImageData(0, 0, W, H).data; };
+  const rgb = toOut(img);
+  const pa = toOut(floatMaskToCanvas(person, mw, mh));
+
+  // Keep only the person connected to the face centre.
+  const faceOx = Math.round((fcx - cropX) / cropW * W), faceOy = Math.round((fcy - cropY) / cropH * H);
+  const bin = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) bin[i] = pa[i * 4] > 100 ? 1 : 0;
+  const comp = largestComponent(bin, W, H, faceOy * W + faceOx) || { pixels: bin };
+
+  // Lowest row that still has person pixels: the bottom fade follows the real edge of the photo.
+  let lastRow = 0;
+  for (let i = 0; i < W * H; i++) if (comp.pixels[i] && pa[i * 4] > 100) lastRow = Math.max(lastRow, (i / W) | 0);
+  const alpha = new Float32Array(W * H), lum = new Float32Array(W * H);
+  const fadeR = (faceW / cropW) * W * 2.6;                          // soft radial falloff around the head/torso
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    const dx = (x - faceOx) / fadeR, dy = (y - faceOy - H * 0.18) / (fadeR * 1.25);
+    const vignette = 1 - smooth(0.6, 1.0, Math.hypot(dx, dy));
+    const bottom = 1 - smooth(Math.min(H * 0.8, lastRow - H * 0.25), Math.min(H, lastRow + 1), y);
+    alpha[i] = comp.pixels[i] ? (pa[i * 4] / 255) * vignette * bottom : 0;
+    lum[i] = (0.299 * rgb[i * 4] + 0.587 * rgb[i * 4 + 1] + 0.114 * rgb[i * 4 + 2]) / 255;
+  }
+  // Stretch luminance between the 2nd and 98th percentile of the person's pixels.
+  const vals = []; for (let i = 0; i < W * H; i++) if (alpha[i] > 0.3) vals.push(lum[i]);
+  vals.sort((a, b) => a - b);
+  const lo = vals[Math.floor(vals.length * 0.02)] ?? 0, hi = vals[Math.floor(vals.length * 0.98)] ?? 1;
+  for (let i = 0; i < W * H; i++) lum[i] = Math.pow(Math.min(1, Math.max(0, (lum[i] - lo) / (hi - lo || 1))), 0.85);
+
+  // Depth: heavily blurred silhouette (rounded body) + an ellipsoid over the face (nose/cheeks forward).
+  const sil = new OffscreenCanvas(W, H); const sctx = sil.getContext('2d');
+  sctx.filter = 'blur(14px)'; sctx.drawImage(floatMaskToCanvas(alpha.map((a) => (a > 0.05 ? 1 : 0)), W, H), 0, 0);
+  const blurred = sctx.getImageData(0, 0, W, H).data;
+  const fr = (faceW / cropW) * W * 0.62, frY = (faceH / cropH) * H * 0.62;
+  const depth = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    const ex = (x - faceOx) / fr, ey = (y - faceOy) / frY;
+    const bump = Math.sqrt(Math.max(0, 1 - ex * ex - ey * ey));
+    depth[i] = Math.min(1, 0.6 * (blurred[i * 4] / 255) + 0.4 * bump + 0.05 * lum[i]);
+  }
+
+  // Pack + preview.
+  const packed = new OffscreenCanvas(W, H); const pctx = packed.getContext('2d');
+  const out = pctx.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) out.data.set([lum[i] * 255, depth[i] * 255, alpha[i] * 255, 255], i * 4);
+  pctx.putImageData(out, 0, 0);
+  const blob = await packed.convertToBlob({ type: 'image/png' });
+  const res = await fetch(`http://127.0.0.1:8138/save/${photo.name}`, { method: 'POST', body: blob });
+
+  const fig = document.createElement('figure');
+  const preview = document.createElement('canvas'); preview.width = W; preview.height = H;
+  const prev = preview.getContext('2d').createImageData(W, H);
+  for (let i = 0; i < W * H; i++) { const v = lum[i] * alpha[i] * 255; prev.data.set([v * 0.75, v * 0.85, v, 255], i * 4); }
+  preview.getContext('2d').putImageData(prev, 0, 0);
+  const dprev = document.createElement('canvas'); dprev.width = W; dprev.height = H;
+  const dp = dprev.getContext('2d').createImageData(W, H);
+  for (let i = 0; i < W * H; i++) { const v = depth[i] * (alpha[i] > 0.05 ? 255 : 40); dp.data.set([v, v, v, 255], i * 4); }
+  dprev.getContext('2d').putImageData(dp, 0, 0);
+  fig.append(preview, dprev);
+  const cap = document.createElement('figcaption'); cap.textContent = `${photo.name}: saved ${res.ok ? 'OK' : 'FAILED'} (${blob.size} bytes)`;
+  fig.append(cap); document.querySelector('#out').append(fig);
+}
+log('Done');
+window.prepDone = true;
+
+function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+</script>
+</body>
+</html>

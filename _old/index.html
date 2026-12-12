@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060c21">
+  <meta name="description" content="Team Late Night builds custom systems, apps, and websites.">
+  <title>Team Late Night</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="orbit.js"></script>
+  <script defer src="sky.js"></script>
+</head>
+<body>
+  <div class="stage">
+    <div class="sky" aria-hidden="true">
+      <canvas id="stars"></canvas>
+      <div class="horizon"></div>
+    </div>
+
+    <header class="masthead">
+      <a class="brand" href="#home" aria-label="Team Late Night home">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span>Team Late Night</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#home" aria-current="page">Home</a>
+        <a href="#team" data-open-team>Team</a>
+      </nav>
+    </header>
+
+    <main class="hero" id="home">
+      <h1><span>Team</span><span>Late Night</span></h1>
+      <p>We build custom systems, apps, and websites.</p>
+      <a class="primary" href="#team" data-open-team>Meet the team</a>
+    </main>
+  </div>
+
+  <section id="team" class="team-panel" aria-labelledby="team-title" tabindex="-1">
+    <a class="close" href="#home" aria-label="Back to home">×</a>
+    <h2 id="team-title">Meet the team</h2>
+    <ul class="crew">
+      <li><strong>Minh Phaleap</strong><span>Team Leader</span></li>
+      <li><strong>Ing Bunhov</strong><span>Systems Specialist</span></li>
+      <li><strong>Ron Ram</strong><span>Full-Stack Developer</span></li>
+      <li><strong>Kim Kruy</strong><span>Team Assistant</span></li>
+    </ul>
+  </section>
+</body>
+</html>

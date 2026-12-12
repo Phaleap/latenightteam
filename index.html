@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#030a1f">
+  <meta name="description" content="Team Late Night builds custom systems, apps, and websites.">
+  <title>Team Late Night</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500&family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module" src="hero3d.js"></script>
+  <script defer src="ui.js"></script>
+</head>
+<body class="is-loading">
+  <!-- The stage is pinned (sticky) while this track scrolls; hero3d.js maps scroll progress
+       to the camera: approach the word, fly through it, arrive at the crew. -->
+  <main class="scroll-track">
+  <span class="anchor" id="home"></span>
+  <span class="anchor anchor-team" id="team"></span>
+  <div class="stage">
+    <canvas id="scene" aria-hidden="true"></canvas>
+
+    <!-- HUD loader: progress ring + counter, driven by hero3d.js -->
+    <div class="loader" aria-hidden="true">
+      <svg viewBox="0 0 120 120">
+        <circle class="ring-outer" cx="60" cy="60" r="56" />
+        <circle class="ring-ticks" cx="60" cy="60" r="48" />
+        <circle class="ring-progress" cx="60" cy="60" r="40" pathLength="100" />
+        <circle class="ring-inner" cx="60" cy="60" r="33" />
+      </svg>
+      <span class="count">000</span>
+    </div>
+
+    <header class="masthead">
+      <nav class="hud-panel" aria-label="Main navigation">
+        <a class="brand" href="#home" aria-label="Team Late Night home">TLN</a>
+        <a href="#home" aria-current="page">Home</a>
+        <a href="#team">Team</a>
+      </nav>
+      <p class="clock hud-panel" aria-live="off"><span>Your time</span> <time id="clock">--:--</time></p>
+    </header>
+
+    <section class="hero" aria-label="Intro">
+      <h1 class="title-fallback">Late Night</h1>
+      <p class="tagline">Custom systems &nbsp;·&nbsp; Apps &nbsp;·&nbsp; Websites</p>
+      <a class="cta" href="#team"><span>Meet the crew</span></a>
+      <p class="scroll-hint" aria-hidden="true">Scroll to explore</p>
+    </section>
+
+    <!-- Crew: glass cards in a 3D arc in front of the particle moon (team3d.js).
+         Fly-in and tilt come from CSS vars set by hero3d.js: --team, --mx, --my. -->
+    <section class="crew-scene" aria-labelledby="crew-title">
+      <header class="crew-head">
+        <p class="crew-eyebrow">02 / The crew</p>
+        <h2 id="crew-title">Four people, one late night</h2>
+      </header>
+      <ul class="crew-cards">
+        <li class="glass-card" style="--i: 0">
+          <span class="card-index" aria-hidden="true">01</span>
+          <h3><a class="card-link" href="#crew/minh">Minh Phaleap</a></h3>
+          <p class="role">Team Leader</p>
+          <p>Sets the direction, keeps every project on track and decides what ships.</p>
+          <span class="card-more" aria-hidden="true">View profile →</span>
+        </li>
+        <li class="glass-card" style="--i: 1">
+          <span class="card-index" aria-hidden="true">02</span>
+          <h3><a class="card-link" href="#crew/hov">Ing Bunhov</a></h3>
+          <p class="role">Systems Specialist</p>
+          <p>Designs the systems behind our work: servers, data and the infrastructure that runs them.</p>
+          <span class="card-more" aria-hidden="true">View profile →</span>
+        </li>
+        <li class="glass-card" style="--i: 2">
+          <span class="card-index" aria-hidden="true">03</span>
+          <h3><a class="card-link" href="#crew/ram">Ron Ram</a></h3>
+          <p class="role">Full-Stack Developer</p>
+          <p>Builds apps and websites end to end, from the interface to the code behind it.</p>
+          <span class="card-more" aria-hidden="true">View profile →</span>
+        </li>
+        <li class="glass-card" style="--i: 3">
+          <span class="card-index" aria-hidden="true">04</span>
+          <h3><a class="card-link" href="#crew/kruy">Kim Kruy</a></h3>
+          <p class="role">Team Assistant</p>
+          <p>Keeps the team organised: schedules, client contact and every detail in between.</p>
+          <span class="card-more" aria-hidden="true">View profile →</span>
+        </li>
+      </ul>
+    </section>
+  </div>
+  </main>
+</body>
+</html>
